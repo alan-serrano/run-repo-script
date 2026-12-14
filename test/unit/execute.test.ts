@@ -122,6 +122,77 @@ test('resolveRunner falls back to node for a .cjs script', async () => {
   assert.equal(runner, 'node');
 });
 
+test('resolveRunner falls back to node for TypeScript scripts', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  assert.equal(await resolveRunner(scriptPath, 'install.ts'), 'node');
+  assert.equal(await resolveRunner(scriptPath, 'install.mts'), 'node');
+  assert.equal(await resolveRunner(scriptPath, 'install.cts'), 'node');
+});
+
+test('resolveRunner rejects TypeScript scripts when type stripping is unavailable', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  const descriptor = Object.getOwnPropertyDescriptor(
+    process.features,
+    'typescript'
+  );
+  Object.defineProperty(process.features, 'typescript', {
+    value: false,
+    configurable: true,
+    enumerable: true
+  });
+
+  try {
+    await assert.rejects(
+      () => resolveRunner(scriptPath, 'install.ts'),
+      /TypeScript scripts require Node\.js 22\.18/
+    );
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(process.features, 'typescript', descriptor);
+    }
+  }
+});
+
+test.skipIf(!process.features.typescript)(
+  'executeInstaller runs a TypeScript script with the current Node binary',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const markerPath = path.join(repoRoot, 'ts-marker.txt');
+    const scriptPath = path.join(repoRoot, 'install.ts');
+
+    await writeFile(
+      scriptPath,
+      `import { writeFileSync } from 'node:fs';\nconst marker: string = ${JSON.stringify(markerPath)};\nwriteFileSync(marker, 'ok');\n`
+    );
+
+    const exitCode = await executeInstaller({
+      repoRoot,
+      script: {
+        absolutePath: scriptPath,
+        relativePath: 'install.ts'
+      },
+      dangerouslySkipConfirmation: true,
+      forwardArgs: []
+    });
+
+    assert.equal(exitCode, 0);
+    assert.equal(await readFile(markerPath, 'utf8'), 'ok');
+
+    const runCall = spawnMock.mock.calls.find(
+      (call) => call[1][call[1].length - 1] === './install.ts'
+    );
+
+    expect(runCall).toBeDefined();
+    assert.equal(runCall?.[0], process.execPath);
+  }
+);
+
 test('isRunnerAvailable detects known and unknown runtimes', async () => {
   assert.equal(await isRunnerAvailable('node'), true);
   assert.equal(await isRunnerAvailable('zx'), true);

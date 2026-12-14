@@ -185,6 +185,36 @@ test('resolveScript default entry prefers existing names over .cjs', async () =>
   assert.equal(result.relativePath, 'main.sh');
 });
 
+test('resolveScript default entry resolves each TypeScript entry name', async () => {
+  const entryNames = [
+    'index.ts',
+    'main.ts',
+    'index.mts',
+    'main.mts',
+    'index.cts',
+    'main.cts'
+  ];
+
+  for (const entryName of entryNames) {
+    const repoRoot = await withTempRepo();
+    await writeFile(path.join(repoRoot, entryName), 'export {};\n');
+
+    const result = await resolveScript(repoRoot);
+
+    assert.equal(result.relativePath, entryName);
+  }
+});
+
+test('resolveScript default entry prefers existing names over TypeScript entries', async () => {
+  const repoRoot = await withTempRepo();
+  await writeFile(path.join(repoRoot, 'main.sh'), '#!/usr/bin/env bash\n');
+  await writeFile(path.join(repoRoot, 'index.ts'), 'export {};\n');
+
+  const result = await resolveScript(repoRoot);
+
+  assert.equal(result.relativePath, 'main.sh');
+});
+
 test('resolveScript default entry falls through to scripts/main.js when root is empty', async () => {
   const repoRoot = await withTempRepo();
   await mkdir(path.join(repoRoot, 'scripts'), { recursive: true });
@@ -360,6 +390,27 @@ test('resolveScript subcommand returns root <name>.js when no .cjs/.json/folder'
   const result = await resolveScript(repoRoot, 'lint');
 
   assert.equal(result.relativePath, 'lint.js');
+});
+
+test('resolveScript subcommand resolves each TypeScript extension', async () => {
+  for (const extension of ['ts', 'mts', 'cts']) {
+    const repoRoot = await withTempRepo();
+    await writeFile(path.join(repoRoot, `deploy.${extension}`), 'export {};\n');
+
+    const result = await resolveScript(repoRoot, 'deploy');
+
+    assert.equal(result.relativePath, `deploy.${extension}`);
+  }
+});
+
+test('resolveScript subcommand prefers existing extensions over TypeScript', async () => {
+  const repoRoot = await withTempRepo();
+  await writeFile(path.join(repoRoot, 'deploy.sh'), '#!/usr/bin/env bash\n');
+  await writeFile(path.join(repoRoot, 'deploy.ts'), 'export {};\n');
+
+  const result = await resolveScript(repoRoot, 'deploy');
+
+  assert.equal(result.relativePath, 'deploy.sh');
 });
 
 test('resolveScript subcommand throws with searched list and --script hint on miss', async () => {

@@ -9,10 +9,23 @@ const DEFAULT_ENTRY_EXPLICIT_NAMES = [
   'index.sh',
   'main.sh',
   'index.cjs',
-  'main.cjs'
+  'main.cjs',
+  'index.ts',
+  'main.ts',
+  'index.mts',
+  'main.mts',
+  'index.cts',
+  'main.cts'
 ] as const;
 
-const SUBCOMMAND_EXPLICIT_EXTENSIONS = ['.js', '.mjs', '.sh'] as const;
+const SUBCOMMAND_EXPLICIT_EXTENSIONS = [
+  '.js',
+  '.mjs',
+  '.sh',
+  '.ts',
+  '.mts',
+  '.cts'
+] as const;
 
 function normalizeRelativeScriptPath(inputPath: string): string {
   const normalized = path.posix

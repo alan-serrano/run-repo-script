@@ -15,6 +15,12 @@ const SUPPORTED_RUNNERS: Record<SupportedRunner, true> = {
   zx: true
 };
 
+const TYPESCRIPT_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
+
+function isTypeScriptScript(scriptRelativePath: string): boolean {
+  return TYPESCRIPT_EXTENSIONS.has(path.extname(scriptRelativePath));
+}
+
 const NON_INTERACTIVE_CONFIRMATION_ERROR =
   'Confirmation requires an interactive terminal. Re-run with --dangerously-skip-confirmation in non-interactive environments.';
 
@@ -71,7 +77,12 @@ function fallbackRunner(
 ): SupportedRunner | undefined {
   const extension = path.extname(scriptRelativePath);
 
-  if (extension === '.js' || extension === '.mjs' || extension === '.cjs') {
+  if (
+    extension === '.js' ||
+    extension === '.mjs' ||
+    extension === '.cjs' ||
+    TYPESCRIPT_EXTENSIONS.has(extension)
+  ) {
     return 'node';
   }
 
@@ -104,27 +115,39 @@ function resolveBundledZxCliPath(): string | undefined {
   }
 }
 
-function resolveRunnerCommand(runner: SupportedRunner): {
+function resolveRunnerCommand(
+  runner: SupportedRunner,
+  scriptRelativePath: string
+): {
   command: string;
   preArgs: string[];
 } {
-  if (runner !== 'zx') {
+  if (runner === 'zx') {
+    const bundledZxCliPath = resolveBundledZxCliPath();
+    if (!bundledZxCliPath) {
+      throw new Error(
+        'Bundled zx runtime is not available in this installation. Reinstall run-repo-script.'
+      );
+    }
+
     return {
-      command: runner,
+      command: process.execPath,
+      preArgs: [bundledZxCliPath]
+    };
+  }
+
+  // Type stripping comes from the Node binary that ran this CLI, so a
+  // TypeScript script must not fall back to whatever `node` is on PATH.
+  if (runner === 'node' && isTypeScriptScript(scriptRelativePath)) {
+    return {
+      command: process.execPath,
       preArgs: []
     };
   }
 
-  const bundledZxCliPath = resolveBundledZxCliPath();
-  if (!bundledZxCliPath) {
-    throw new Error(
-      'Bundled zx runtime is not available in this installation. Reinstall run-repo-script.'
-    );
-  }
-
   return {
-    command: process.execPath,
-    preArgs: [bundledZxCliPath]
+    command: runner,
+    preArgs: []
   };
 }
 
@@ -141,6 +164,12 @@ export async function resolveRunner(
   scriptRelativePath: string,
   runnerOverride?: string
 ): Promise<SupportedRunner> {
+  if (isTypeScriptScript(scriptRelativePath) && !process.features.typescript) {
+    throw new Error(
+      `Unable to run TypeScript script: ${scriptRelativePath}. TypeScript scripts require Node.js 22.18 or newer (native type stripping); current runtime is ${process.version}.`
+    );
+  }
+
   const override = toSupportedRunner(runnerOverride);
 
   if (runnerOverride && !override) {
@@ -235,7 +264,10 @@ async function runInstaller(
   runner: SupportedRunner,
   options: ExecuteOptions
 ): Promise<number> {
-  const runnerCommand = resolveRunnerCommand(runner);
+  const runnerCommand = resolveRunnerCommand(
+    runner,
+    options.script.relativePath
+  );
   const args = [
     ...runnerCommand.preArgs,
     toRunnerScriptPath(options.script.relativePath),

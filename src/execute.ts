@@ -71,7 +71,7 @@ function fallbackRunner(
 ): SupportedRunner | undefined {
   const extension = path.extname(scriptRelativePath);
 
-  if (extension === '.js' || extension === '.mjs') {
+  if (extension === '.js' || extension === '.mjs' || extension === '.cjs') {
     return 'node';
   }
 

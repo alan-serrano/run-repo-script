@@ -157,6 +157,34 @@ test('resolveScript default entry returns root index.sh when no .js variants', a
   assert.equal(result.relativePath, 'index.sh');
 });
 
+test('resolveScript default entry returns root index.cjs when no other entry matches', async () => {
+  const repoRoot = await withTempRepo();
+  await writeFile(path.join(repoRoot, 'index.cjs'), 'module.exports = {}\n');
+
+  const result = await resolveScript(repoRoot);
+
+  assert.equal(result.relativePath, 'index.cjs');
+});
+
+test('resolveScript default entry returns root main.cjs when no index.cjs', async () => {
+  const repoRoot = await withTempRepo();
+  await writeFile(path.join(repoRoot, 'main.cjs'), 'module.exports = {}\n');
+
+  const result = await resolveScript(repoRoot);
+
+  assert.equal(result.relativePath, 'main.cjs');
+});
+
+test('resolveScript default entry prefers existing names over .cjs', async () => {
+  const repoRoot = await withTempRepo();
+  await writeFile(path.join(repoRoot, 'main.sh'), '#!/usr/bin/env bash\n');
+  await writeFile(path.join(repoRoot, 'index.cjs'), 'module.exports = {}\n');
+
+  const result = await resolveScript(repoRoot);
+
+  assert.equal(result.relativePath, 'main.sh');
+});
+
 test('resolveScript default entry falls through to scripts/main.js when root is empty', async () => {
   const repoRoot = await withTempRepo();
   await mkdir(path.join(repoRoot, 'scripts'), { recursive: true });

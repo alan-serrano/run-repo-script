@@ -7,7 +7,9 @@ const DEFAULT_ENTRY_EXPLICIT_NAMES = [
   'index.mjs',
   'main.mjs',
   'index.sh',
-  'main.sh'
+  'main.sh',
+  'index.cjs',
+  'main.cjs'
 ] as const;
 
 const SUBCOMMAND_EXPLICIT_EXTENSIONS = ['.js', '.mjs', '.sh'] as const;

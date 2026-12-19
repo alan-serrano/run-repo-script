@@ -7,10 +7,10 @@ CLI command: `run-repo`
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 20+ to run `run-repo` itself
+- Node.js 22.18+ on that same Node binary to run a TypeScript script (`.ts`, `.mts`, `.cts`) — native type stripping
 - `git` installed and authenticated for the target GitHub repository
-- Runtime for the selected script (`node` or `bash`)
-- Node.js 22.18+ for TypeScript scripts (`.ts`, `.mts`, `.cts`) — native type stripping
+- A JavaScript script runs on the `node` found in `PATH`; a shell script needs `bash`
 - `zx` is bundled and used only for explicit zx intent (`--runner zx` or zx shebang)
 
 ## Usage
@@ -54,9 +54,9 @@ npx run-repo-script                       # local mode
 ### Named subcommand
 
 ```bash
-npx run-repo-script owner/repo install arg1 arg2
+npx run-repo-script owner/repo install -- arg1 arg2
 npx run-repo-script owner/repo integration
-npx run-repo-script deploy --prod        # local: deploy.{js,mjs,cjs,ts,mts,cts,sh} + --prod
+npx run-repo-script deploy -- --prod     # local: deploy.{js,mjs,cjs,ts,mts,cts,sh} + --prod
 ```
 
 ### Pinned ref
@@ -87,9 +87,10 @@ Useful when a script has no shebang or the wrong one:
 npx run-repo-script owner/repo --runner bash
 ```
 
-`--` is only needed when mixing `run-repo-script`'s own flags (`--script`,
-`--runner`, `--dangerously-skip-confirmation`) with the script's flags. Pure
-`subcommand args…` flows through without a separator.
+`--` separates `run-repo-script`'s own flags (`--script`, `--runner`,
+`--dangerously-skip-confirmation`, `--help`) from the script's arguments.
+Everything after `--` is forwarded to the script; arguments before it are
+not forwarded, and an unrecognized flag before it is rejected.
 
 ## Fallback order
 
@@ -211,7 +212,7 @@ The file extension is the lookup key. The shebang is the runner.
 | `#!/usr/bin/env zx`               | `zx`   |
 | `#!/usr/bin/env node`             | `node` |
 | `#!/usr/bin/env bash`             | `bash` |
-| `#!/usr/bin/env sh`               | `sh`   |
+| `#!/usr/bin/env sh`               | `bash` |
 | (no shebang, `.js`/`.mjs`/`.cjs`) | `node` |
 | (no shebang, `.ts`/`.mts`/`.cts`) | `node` |
 | (no shebang, `.sh`)               | `bash` |

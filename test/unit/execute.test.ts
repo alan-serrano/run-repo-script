@@ -59,6 +59,28 @@ async function withTempRepo(): Promise<string> {
   return repoRoot;
 }
 
+async function withTypeStrippingDisabled<T>(run: () => Promise<T>): Promise<T> {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    process.features,
+    'typescript'
+  );
+  Object.defineProperty(process.features, 'typescript', {
+    value: false,
+    configurable: true,
+    enumerable: true
+  });
+
+  try {
+    return await run();
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(process.features, 'typescript', descriptor);
+    } else {
+      Reflect.deleteProperty(process.features, 'typescript');
+    }
+  }
+}
+
 test('resolveRunner prefers --runner override', async () => {
   const repoRoot = await withTempRepo();
   const scriptPath = path.join(repoRoot, 'install.sh');
@@ -122,41 +144,55 @@ test('resolveRunner falls back to node for a .cjs script', async () => {
   assert.equal(runner, 'node');
 });
 
-test('resolveRunner falls back to node for TypeScript scripts', async () => {
-  const repoRoot = await withTempRepo();
-  const scriptPath = path.join(repoRoot, 'install.ts');
-  await writeFile(scriptPath, 'const value: string = "ok";\n');
+test.skipIf(!process.features.typescript)(
+  'resolveRunner falls back to node for TypeScript scripts',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const scriptPath = path.join(repoRoot, 'install.ts');
+    await writeFile(scriptPath, 'const value: string = "ok";\n');
 
-  assert.equal(await resolveRunner(scriptPath, 'install.ts'), 'node');
-  assert.equal(await resolveRunner(scriptPath, 'install.mts'), 'node');
-  assert.equal(await resolveRunner(scriptPath, 'install.cts'), 'node');
-});
+    assert.equal(await resolveRunner(scriptPath, 'install.ts'), 'node');
+    assert.equal(await resolveRunner(scriptPath, 'install.mts'), 'node');
+    assert.equal(await resolveRunner(scriptPath, 'install.cts'), 'node');
+  }
+);
 
 test('resolveRunner rejects TypeScript scripts when type stripping is unavailable', async () => {
   const repoRoot = await withTempRepo();
   const scriptPath = path.join(repoRoot, 'install.ts');
   await writeFile(scriptPath, 'const value: string = "ok";\n');
 
-  const descriptor = Object.getOwnPropertyDescriptor(
-    process.features,
-    'typescript'
+  await assert.rejects(
+    () =>
+      withTypeStrippingDisabled(() => resolveRunner(scriptPath, 'install.ts')),
+    /TypeScript scripts require Node\.js 22\.18/
   );
-  Object.defineProperty(process.features, 'typescript', {
-    value: false,
-    configurable: true,
-    enumerable: true
-  });
+});
 
-  try {
-    await assert.rejects(
-      () => resolveRunner(scriptPath, 'install.ts'),
-      /TypeScript scripts require Node\.js 22\.18/
-    );
-  } finally {
-    if (descriptor) {
-      Object.defineProperty(process.features, 'typescript', descriptor);
-    }
-  }
+test('resolveRunner keeps a non-node runner for a TypeScript script when type stripping is unavailable', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  const runner = await withTypeStrippingDisabled(() =>
+    resolveRunner(scriptPath, 'install.ts', 'bash')
+  );
+
+  assert.equal(runner, 'bash');
+});
+
+test('resolveRunner reports an unsupported runner value for a TypeScript script', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  await assert.rejects(
+    () =>
+      withTypeStrippingDisabled(() =>
+        resolveRunner(scriptPath, 'install.ts', 'definitely-not-supported')
+      ),
+    /Unsupported --runner value/
+  );
 });
 
 test.skipIf(!process.features.typescript)(

@@ -56,7 +56,7 @@ npx run-repo-script                       # local mode
 ```bash
 npx run-repo-script owner/repo install arg1 arg2
 npx run-repo-script owner/repo integration
-npx run-repo-script deploy --prod        # local: deploy.{js,mjs,cjs,sh} + --prod
+npx run-repo-script deploy --prod        # local: deploy.{js,mjs,cjs,ts,mts,cts,sh} + --prod
 ```
 
 ### Pinned ref
@@ -226,9 +226,11 @@ TypeScript scripts run on Node.js native type stripping: types are
 erased, nothing is type-checked, and `tsconfig.json` is ignored. Only
 erasable syntax runs — `enum`, `namespace` with runtime code, parameter
 properties, import aliases and decorators are not supported. `.mts` is
-always ESM and `.cts` is always CJS. A TypeScript script is spawned with
-the Node binary that ran `run-repo`, and on Node.js older than 22.18 it
-fails with an explicit error instead of a Node internals error.
+always ESM and `.cts` is always CJS. A `.ts` file follows the nearest
+`package.json` `type` exactly like `.js`: with `"type": "commonjs"` an
+`import` statement fails. A TypeScript script is spawned with the Node
+binary that ran `run-repo`, and on Node.js older than 22.18 it fails with
+an explicit error instead of a Node internals error.
 
 ## Safety notes
 

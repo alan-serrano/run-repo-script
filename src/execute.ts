@@ -164,12 +164,6 @@ export async function resolveRunner(
   scriptRelativePath: string,
   runnerOverride?: string
 ): Promise<SupportedRunner> {
-  if (isTypeScriptScript(scriptRelativePath) && !process.features.typescript) {
-    throw new Error(
-      `Unable to run TypeScript script: ${scriptRelativePath}. TypeScript scripts require Node.js 22.18 or newer (native type stripping); current runtime is ${process.version}.`
-    );
-  }
-
   const override = toSupportedRunner(runnerOverride);
 
   if (runnerOverride && !override) {
@@ -178,6 +172,22 @@ export async function resolveRunner(
     );
   }
 
+  const runner = await determineRunner(
+    scriptAbsolutePath,
+    scriptRelativePath,
+    override
+  );
+
+  assertTypeScriptRunnerSupported(runner, scriptRelativePath);
+
+  return runner;
+}
+
+async function determineRunner(
+  scriptAbsolutePath: string,
+  scriptRelativePath: string,
+  override: SupportedRunner | undefined
+): Promise<SupportedRunner> {
   if (override) {
     return override;
   }
@@ -196,6 +206,24 @@ export async function resolveRunner(
   throw new Error(
     `Unable to determine runner for script: ${scriptRelativePath}. Use --runner <node|bash|zx>.`
   );
+}
+
+// Type stripping comes from the Node binary, so a TypeScript script can only
+// run on a node-backed runner that has stripping available. A bash runner
+// never interprets TypeScript, so it needs no stripping.
+function assertTypeScriptRunnerSupported(
+  runner: SupportedRunner,
+  scriptRelativePath: string
+): void {
+  if (runner === 'bash') {
+    return;
+  }
+
+  if (isTypeScriptScript(scriptRelativePath) && !process.features.typescript) {
+    throw new Error(
+      `Unable to run TypeScript script: ${scriptRelativePath}. TypeScript scripts require Node.js 22.18 or newer (native type stripping); current runtime is ${process.version}.`
+    );
+  }
 }
 
 export async function isRunnerAvailable(

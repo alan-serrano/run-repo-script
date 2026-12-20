@@ -15,7 +15,7 @@
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
-    "prepublishOnly": "node scripts/prepublish-guard.mjs && pnpm build && pnpm pack:check",
+    "prepublishOnly": "node scripts/prepublish-guard.mjs && pnpm build && pnpm pack:check && pnpm test:unit",
     "pack:check": "node scripts/validate-pack.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:unit": "vitest run --dir test/unit",

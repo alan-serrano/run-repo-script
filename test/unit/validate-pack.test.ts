@@ -128,3 +128,47 @@ test('pack:check passes when dist/cli.js starts with the node shebang', async ()
   assert.equal(result.status, 0);
   assert.match(result.stdout, /Package validation passed\./);
 });
+
+test('pack:check passes when the package includes the license file', async () => {
+  const dryRunOutput = JSON.stringify([
+    {
+      files: [
+        { path: 'README.md' },
+        { path: 'package.json' },
+        { path: 'LICENSE' },
+        { path: 'dist/cli.js' }
+      ]
+    }
+  ]);
+
+  const workspaceDir = await createWorkspace(
+    '#!/usr/bin/env node\nconsole.log("ok")\n'
+  );
+  const mockBinDir = await createMockNpm(dryRunOutput);
+  const result = runValidatePack(mockBinDir, workspaceDir);
+
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Package validation passed\./);
+});
+
+test('pack:check fails when the package contains an unexpected path', async () => {
+  const dryRunOutput = JSON.stringify([
+    {
+      files: [
+        { path: 'README.md' },
+        { path: 'package.json' },
+        { path: 'notes.txt' },
+        { path: 'dist/cli.js' }
+      ]
+    }
+  ]);
+
+  const workspaceDir = await createWorkspace(
+    '#!/usr/bin/env node\nconsole.log("ok")\n'
+  );
+  const mockBinDir = await createMockNpm(dryRunOutput);
+  const result = runValidatePack(mockBinDir, workspaceDir);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unexpected paths in package: notes\.txt/);
+});

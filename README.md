@@ -242,3 +242,32 @@ an explicit error instead of a Node internals error.
 - Installer execution runs with a strict allowlist environment (for example: `PATH`, `HOME`, temp/locale vars, plus `NO_PROXY` and certificate vars like `SSL_CERT_FILE`, `SSL_CERT_DIR`, and `NODE_EXTRA_CA_CERTS`).
 - Proxy URL vars (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) are forwarded to clone/installer child processes only when they do not contain embedded credentials.
 - `zx` executions are spawned with `ZX_VERBOSE=true` for documented zx verbosity logging.
+
+## Development
+
+```bash
+pnpm install
+pnpm check      # format, lint, typecheck, build, package check, unit + smoke tests
+pnpm check:unit # the same gate without the smoke tests (fast, no network)
+```
+
+CI runs `check:unit` on every pull request and the smoke tests after the merge,
+where the extra runtime costs nothing. The publish gate is deliberately smaller:
+it checks that the working tree is clean, builds the package, verifies the
+tarball contents and runs the unit suite. Formatting, linting and typechecking
+stay out of it, so a release never fails over a formatting nit.
+
+The `Release` workflow runs the full gate, so a release does need the network:
+the smoke suite reaches the npm registry and github.com.
+
+## Releasing
+
+1. Bump `version` in `package.json` and merge that change through a pull request.
+2. Tag the merged commit and push the tag: `git tag v0.4.0 && git push origin v0.4.0`.
+3. The `Release` workflow verifies the tag against the package version, runs the
+   full gate, publishes to npm through npm trusted publishing (no publish token
+   in this repository), and creates the GitHub release with generated notes.
+
+Publishing waits for an approval on the `npm` deployment environment, so the
+release stays a human decision even though the steps are automated. The publish
+gate refuses to run with uncommitted changes in the working tree.

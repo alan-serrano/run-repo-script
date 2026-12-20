@@ -67,7 +67,7 @@ test('prepublish guard passes when the working tree is clean', async () => {
   assert.match(result.stdout, /clean/i);
 });
 
-test('prepublish guard skips when git cannot report the working tree', async () => {
+test('prepublish guard fails when git cannot report the working tree', async () => {
   const mockBinDir = await createMockGit(
     `echo "fatal: not a git repository" >&2
 exit 128`
@@ -75,6 +75,6 @@ exit 128`
 
   const result = runGuard(mockBinDir);
 
-  assert.equal(result.status, 0);
-  assert.match(result.stdout, /skip/i);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cannot verify the working tree/i);
 });

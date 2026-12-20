@@ -5,10 +5,10 @@ const result = spawnSync('git', ['status', '--porcelain'], {
 });
 
 if (result.error || result.status !== 0) {
-  process.stdout.write(
-    'Skipping working-tree check: git could not report the repository state.\n'
+  process.stderr.write(
+    'Cannot verify the working tree: git is unavailable or this is not a git repository.\nPublish from a clean checkout.\n'
   );
-  process.exit(0);
+  process.exit(1);
 }
 
 const changes = (result.stdout ?? '').trim();

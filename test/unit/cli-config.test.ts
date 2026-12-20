@@ -72,3 +72,14 @@ test('parseRunConfig preserves forward args after --', () => {
   expect(config.mode).toBe('fetch');
   expect(config.forwardArgs).toEqual(['--target', 'local']);
 });
+
+test('parseRunConfig drops positional arguments that are not after --', () => {
+  const config = parseRunConfig(['owner/repo', 'install', 'arg1', 'arg2']);
+
+  expect(config.subcommand).toBe('install');
+  expect(config.forwardArgs).toEqual([]);
+});
+
+test('parseRunConfig rejects an unknown flag before --', () => {
+  expect(() => parseRunConfig(['deploy', '--prod'])).toThrow(/Unknown option/);
+});

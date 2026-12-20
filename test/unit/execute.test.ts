@@ -59,6 +59,28 @@ async function withTempRepo(): Promise<string> {
   return repoRoot;
 }
 
+async function withTypeStrippingDisabled<T>(run: () => Promise<T>): Promise<T> {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    process.features,
+    'typescript'
+  );
+  Object.defineProperty(process.features, 'typescript', {
+    value: false,
+    configurable: true,
+    enumerable: true
+  });
+
+  try {
+    return await run();
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(process.features, 'typescript', descriptor);
+    } else {
+      Reflect.deleteProperty(process.features, 'typescript');
+    }
+  }
+}
+
 test('resolveRunner prefers --runner override', async () => {
   const repoRoot = await withTempRepo();
   const scriptPath = path.join(repoRoot, 'install.sh');
@@ -121,6 +143,127 @@ test('resolveRunner falls back to node for a .cjs script', async () => {
   const runner = await resolveRunner(scriptPath, 'install.cjs');
   assert.equal(runner, 'node');
 });
+
+test.skipIf(!process.features.typescript)(
+  'resolveRunner falls back to node for TypeScript scripts',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const scriptPath = path.join(repoRoot, 'install.ts');
+    await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+    assert.equal(await resolveRunner(scriptPath, 'install.ts'), 'node');
+    assert.equal(await resolveRunner(scriptPath, 'install.mts'), 'node');
+    assert.equal(await resolveRunner(scriptPath, 'install.cts'), 'node');
+  }
+);
+
+test('resolveRunner rejects TypeScript scripts when type stripping is unavailable', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  await assert.rejects(
+    () =>
+      withTypeStrippingDisabled(() => resolveRunner(scriptPath, 'install.ts')),
+    /TypeScript scripts require Node\.js 22\.18/
+  );
+});
+
+test('resolveRunner keeps a non-node runner for a TypeScript script when type stripping is unavailable', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  const runner = await withTypeStrippingDisabled(() =>
+    resolveRunner(scriptPath, 'install.ts', 'bash')
+  );
+
+  assert.equal(runner, 'bash');
+});
+
+test('resolveRunner reports an unsupported runner value for a TypeScript script', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.ts');
+  await writeFile(scriptPath, 'const value: string = "ok";\n');
+
+  await assert.rejects(
+    () =>
+      withTypeStrippingDisabled(() =>
+        resolveRunner(scriptPath, 'install.ts', 'definitely-not-supported')
+      ),
+    /Unsupported --runner value/
+  );
+});
+
+test.skipIf(!process.features.typescript)(
+  'executeInstaller runs a TypeScript script with the current Node binary',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const markerPath = path.join(repoRoot, 'ts-marker.txt');
+    const scriptPath = path.join(repoRoot, 'install.ts');
+
+    await writeFile(
+      scriptPath,
+      `import { writeFileSync } from 'node:fs';\nconst marker: string = ${JSON.stringify(markerPath)};\nwriteFileSync(marker, 'ok');\n`
+    );
+
+    const exitCode = await executeInstaller({
+      repoRoot,
+      script: {
+        absolutePath: scriptPath,
+        relativePath: 'install.ts'
+      },
+      dangerouslySkipConfirmation: true,
+      forwardArgs: []
+    });
+
+    assert.equal(exitCode, 0);
+    assert.equal(await readFile(markerPath, 'utf8'), 'ok');
+
+    const runCall = spawnMock.mock.calls.find(
+      (call) => call[1][call[1].length - 1] === './install.ts'
+    );
+
+    expect(runCall).toBeDefined();
+    assert.equal(runCall?.[0], process.execPath);
+  }
+);
+
+test.skipIf(!process.features.typescript)(
+  'executeInstaller probes the same Node binary that runs a TypeScript script',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const scriptPath = path.join(repoRoot, 'install.ts');
+
+    await writeFile(
+      scriptPath,
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync('probe-marker.txt', 'ok');\n`
+    );
+
+    const exitCode = await executeInstaller({
+      repoRoot,
+      script: {
+        absolutePath: scriptPath,
+        relativePath: 'install.ts'
+      },
+      dangerouslySkipConfirmation: true,
+      forwardArgs: []
+    });
+
+    assert.equal(exitCode, 0);
+
+    const probeCall = spawnMock.mock.calls.find(
+      (call) => Array.isArray(call[1]) && call[1][0] === '--version'
+    );
+    const scriptCall = spawnMock.mock.calls.find(
+      (call) => Array.isArray(call[1]) && call[1].includes('./install.ts')
+    );
+
+    expect(probeCall).toBeDefined();
+    expect(scriptCall).toBeDefined();
+    assert.equal(probeCall?.[0], scriptCall?.[0]);
+  }
+);
 
 test('isRunnerAvailable detects known and unknown runtimes', async () => {
   assert.equal(await isRunnerAvailable('node'), true);

@@ -15,6 +15,12 @@ const SUPPORTED_RUNNERS: Record<SupportedRunner, true> = {
   zx: true
 };
 
+const TYPESCRIPT_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
+
+function isTypeScriptScript(scriptRelativePath: string): boolean {
+  return TYPESCRIPT_EXTENSIONS.has(path.extname(scriptRelativePath));
+}
+
 const NON_INTERACTIVE_CONFIRMATION_ERROR =
   'Confirmation requires an interactive terminal. Re-run with --dangerously-skip-confirmation in non-interactive environments.';
 
@@ -71,7 +77,12 @@ function fallbackRunner(
 ): SupportedRunner | undefined {
   const extension = path.extname(scriptRelativePath);
 
-  if (extension === '.js' || extension === '.mjs' || extension === '.cjs') {
+  if (
+    extension === '.js' ||
+    extension === '.mjs' ||
+    extension === '.cjs' ||
+    TYPESCRIPT_EXTENSIONS.has(extension)
+  ) {
     return 'node';
   }
 
@@ -104,27 +115,39 @@ function resolveBundledZxCliPath(): string | undefined {
   }
 }
 
-function resolveRunnerCommand(runner: SupportedRunner): {
+function resolveRunnerCommand(
+  runner: SupportedRunner,
+  scriptRelativePath: string
+): {
   command: string;
   preArgs: string[];
 } {
-  if (runner !== 'zx') {
+  if (runner === 'zx') {
+    const bundledZxCliPath = resolveBundledZxCliPath();
+    if (!bundledZxCliPath) {
+      throw new Error(
+        'Bundled zx runtime is not available in this installation. Reinstall run-repo-script.'
+      );
+    }
+
     return {
-      command: runner,
+      command: process.execPath,
+      preArgs: [bundledZxCliPath]
+    };
+  }
+
+  // Type stripping comes from the Node binary that ran this CLI, so a
+  // TypeScript script must not fall back to whatever `node` is on PATH.
+  if (runner === 'node' && isTypeScriptScript(scriptRelativePath)) {
+    return {
+      command: process.execPath,
       preArgs: []
     };
   }
 
-  const bundledZxCliPath = resolveBundledZxCliPath();
-  if (!bundledZxCliPath) {
-    throw new Error(
-      'Bundled zx runtime is not available in this installation. Reinstall run-repo-script.'
-    );
-  }
-
   return {
-    command: process.execPath,
-    preArgs: [bundledZxCliPath]
+    command: runner,
+    preArgs: []
   };
 }
 
@@ -149,6 +172,22 @@ export async function resolveRunner(
     );
   }
 
+  const runner = await determineRunner(
+    scriptAbsolutePath,
+    scriptRelativePath,
+    override
+  );
+
+  assertTypeScriptRunnerSupported(runner, scriptRelativePath);
+
+  return runner;
+}
+
+async function determineRunner(
+  scriptAbsolutePath: string,
+  scriptRelativePath: string,
+  override: SupportedRunner | undefined
+): Promise<SupportedRunner> {
   if (override) {
     return override;
   }
@@ -169,15 +208,34 @@ export async function resolveRunner(
   );
 }
 
+// Type stripping comes from the Node binary, so a TypeScript script can only
+// run on a node-backed runner that has stripping available. A bash runner
+// never interprets TypeScript, so it needs no stripping.
+function assertTypeScriptRunnerSupported(
+  runner: SupportedRunner,
+  scriptRelativePath: string
+): void {
+  if (runner === 'bash') {
+    return;
+  }
+
+  if (isTypeScriptScript(scriptRelativePath) && !process.features.typescript) {
+    throw new Error(
+      `Unable to run TypeScript script: ${scriptRelativePath}. TypeScript scripts require Node.js 22.18 or newer (native type stripping); current runtime is ${process.version}.`
+    );
+  }
+}
+
 export async function isRunnerAvailable(
-  runner: SupportedRunner
+  runner: SupportedRunner,
+  command: string = runner
 ): Promise<boolean> {
   if (runner === 'zx') {
     return resolveBundledZxCliPath() !== undefined;
   }
 
   return await new Promise<boolean>((resolve) => {
-    const child = spawn(runner, ['--version'], { stdio: 'ignore' });
+    const child = spawn(command, ['--version'], { stdio: 'ignore' });
 
     child.on('error', () => resolve(false));
     child.on('close', (code) => resolve(code === 0));
@@ -233,9 +291,9 @@ function toRunnerScriptPath(scriptRelativePath: string): string {
 
 async function runInstaller(
   runner: SupportedRunner,
+  runnerCommand: { command: string; preArgs: string[] },
   options: ExecuteOptions
 ): Promise<number> {
-  const runnerCommand = resolveRunnerCommand(runner);
   const args = [
     ...runnerCommand.preArgs,
     toRunnerScriptPath(options.script.relativePath),
@@ -284,7 +342,12 @@ export async function executeInstaller(
     options.runnerOverride
   );
 
-  const available = await isRunnerAvailable(runner);
+  const runnerCommand = resolveRunnerCommand(
+    runner,
+    options.script.relativePath
+  );
+
+  const available = await isRunnerAvailable(runner, runnerCommand.command);
   if (!available) {
     throw new Error(unavailableRunnerMessage(runner));
   }
@@ -301,5 +364,5 @@ export async function executeInstaller(
     }
   }
 
-  return await runInstaller(runner, options);
+  return await runInstaller(runner, runnerCommand, options);
 }

@@ -7,9 +7,10 @@ CLI command: `run-repo`
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 20+ to run `run-repo` itself
+- Node.js 22.18+ on that same Node binary to run a TypeScript script (`.ts`, `.mts`, `.cts`) — native type stripping
 - `git` installed and authenticated for the target GitHub repository
-- Runtime for the selected script (`node` or `bash`)
+- A JavaScript script runs on the `node` found in `PATH`; a shell script needs `bash`
 - `zx` is bundled and used only for explicit zx intent (`--runner zx` or zx shebang)
 
 ## Usage
@@ -53,9 +54,9 @@ npx run-repo-script                       # local mode
 ### Named subcommand
 
 ```bash
-npx run-repo-script owner/repo install arg1 arg2
+npx run-repo-script owner/repo install -- arg1 arg2
 npx run-repo-script owner/repo integration
-npx run-repo-script deploy --prod        # local: deploy.{js,mjs,cjs,sh} + --prod
+npx run-repo-script deploy -- --prod     # local: deploy.{js,mjs,cjs,ts,mts,cts,sh} + --prod
 ```
 
 ### Pinned ref
@@ -86,9 +87,10 @@ Useful when a script has no shebang or the wrong one:
 npx run-repo-script owner/repo --runner bash
 ```
 
-`--` is only needed when mixing `run-repo-script`'s own flags (`--script`,
-`--runner`, `--dangerously-skip-confirmation`) with the script's flags. Pure
-`subcommand args…` flows through without a separator.
+`--` separates `run-repo-script`'s own flags (`--script`, `--runner`,
+`--dangerously-skip-confirmation`, `--help`) from the script's arguments.
+Everything after `--` is forwarded to the script; arguments before it are
+not forwarded, and an unrecognized flag before it is rejected.
 
 ## Fallback order
 
@@ -120,8 +122,14 @@ wins.
 7. `main.sh`
 8. `index.cjs`
 9. `main.cjs`
+10. `index.ts`
+11. `main.ts`
+12. `index.mts`
+13. `main.mts`
+14. `index.cts`
+15. `main.cts`
 
-**If nothing matched in root, the same 9 steps run in `scripts/`:**
+**If nothing matched in root, the same 15 steps run in `scripts/`:**
 
 1. `scripts/package.json#main`
 2. `scripts/index.js`
@@ -132,6 +140,12 @@ wins.
 7. `scripts/main.sh`
 8. `scripts/index.cjs`
 9. `scripts/main.cjs`
+10. `scripts/index.ts`
+11. `scripts/main.ts`
+12. `scripts/index.mts`
+13. `scripts/main.mts`
+14. `scripts/index.cts`
+15. `scripts/main.cts`
 
 **If still nothing matched**, `run-repo-script` exits with an error
 listing every path it tried.
@@ -146,19 +160,25 @@ wins.
 
 1. `<name>.cjs`
 2. `<name>.json`
-3. `<name>/` — a folder, resolved through the default-entry steps above
+3. `<name>/` — a folder: `<name>/package.json#main`, then `<name>/index.js`
 4. `<name>.js`
 5. `<name>.mjs`
 6. `<name>.sh`
+7. `<name>.ts`
+8. `<name>.mts`
+9. `<name>.cts`
 
-**If nothing matched in root, the same 6 steps run in `scripts/`:**
+**If nothing matched in root, the same 9 steps run in `scripts/`:**
 
 1. `scripts/<name>.cjs`
 2. `scripts/<name>.json`
-3. `scripts/<name>/` — a folder, resolved through the default-entry steps above
+3. `scripts/<name>/` — a folder: `scripts/<name>/package.json#main`, then `scripts/<name>/index.js`
 4. `scripts/<name>.js`
 5. `scripts/<name>.mjs`
 6. `scripts/<name>.sh`
+7. `scripts/<name>.ts`
+8. `scripts/<name>.mts`
+9. `scripts/<name>.cts`
 
 A `<name>.json` match has no default runner — pass `--runner` for it.
 
@@ -192,13 +212,26 @@ The file extension is the lookup key. The shebang is the runner.
 | `#!/usr/bin/env zx`               | `zx`   |
 | `#!/usr/bin/env node`             | `node` |
 | `#!/usr/bin/env bash`             | `bash` |
-| `#!/usr/bin/env sh`               | `sh`   |
+| `#!/usr/bin/env sh`               | `bash` |
 | (no shebang, `.js`/`.mjs`/`.cjs`) | `node` |
+| (no shebang, `.ts`/`.mts`/`.cts`) | `node` |
 | (no shebang, `.sh`)               | `bash` |
 
 Shebang is read from the first line of the file. No shebang → safe
-default (node for JS, bash for shell). `--runner` flag overrides the
-shebang for explicit cases.
+default (node for JS and TypeScript, bash for shell). `--runner` flag
+overrides the shebang for explicit cases.
+
+### TypeScript scripts
+
+TypeScript scripts run on Node.js native type stripping: types are
+erased, nothing is type-checked, and `tsconfig.json` is ignored. Only
+erasable syntax runs — `enum`, `namespace` with runtime code, parameter
+properties, import aliases and decorators are not supported. `.mts` is
+always ESM and `.cts` is always CJS. A `.ts` file follows the nearest
+`package.json` `type` exactly like `.js`: with `"type": "commonjs"` an
+`import` statement fails. A TypeScript script is spawned with the Node
+binary that ran `run-repo`, and on Node.js older than 22.18 it fails with
+an explicit error instead of a Node internals error.
 
 ## Safety notes
 

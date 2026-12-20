@@ -194,6 +194,29 @@ test('smoke: built CLI runs local subcommand deploy.cjs in cwd', async () => {
   });
 });
 
+test.skipIf(!process.features.typescript)(
+  'smoke: built CLI runs local subcommand deploy.ts in cwd',
+  async () => {
+    await withTempWorkspace(async (workspaceDir) => {
+      const markerPath = path.join(workspaceDir, 'local-ts-marker.txt');
+      await writeFile(
+        path.join(workspaceDir, 'deploy.ts'),
+        `import { writeFileSync } from 'node:fs';\nconst marker: string = ${JSON.stringify(markerPath)};\nwriteFileSync(marker, 'ok');\n`
+      );
+
+      const result = runBuiltCli(
+        ['deploy', '--dangerously-skip-confirmation'],
+        {
+          cwd: workspaceDir
+        }
+      );
+
+      expect(result.status).toBe(0);
+      expect(await readFile(markerPath, 'utf8')).toBe('ok');
+    });
+  }
+);
+
 test('smoke: built CLI honors --script escape in local mode', async () => {
   await withTempWorkspace(async (workspaceDir) => {
     const markerPath = path.join(workspaceDir, 'local-script-marker.txt');

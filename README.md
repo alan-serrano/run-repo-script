@@ -253,8 +253,12 @@ pnpm check:unit # the same gate without the smoke tests (fast, no network)
 
 CI runs `check:unit` on every pull request and the smoke tests after the merge,
 where the extra runtime costs nothing. The publish gate is deliberately smaller:
-it builds the package and checks the tarball contents, so a release never fails
-because of a formatting nit or a network hiccup.
+it checks that the working tree is clean, builds the package, verifies the
+tarball contents and runs the unit suite. Formatting, linting and typechecking
+stay out of it, so a release never fails over a formatting nit.
+
+The `Release` workflow runs the full gate, so a release does need the network:
+the smoke suite reaches the npm registry and github.com.
 
 ## Releasing
 

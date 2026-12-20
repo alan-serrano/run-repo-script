@@ -98,6 +98,7 @@ if (firstLine !== requiredCliShebang) {
 const allowedPath = (pathValue) =>
   pathValue === 'package.json' ||
   pathValue === 'README.md' ||
+  pathValue === 'LICENSE' ||
   pathValue.startsWith('dist/');
 
 const unexpectedPaths = packagePaths.filter(

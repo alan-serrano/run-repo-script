@@ -53,5 +53,13 @@
   },
   "dependencies": {
     "zx": "^8.8.5"
-  }
+  },
+  "repository": {
+    "url": "https://github.com/alan-serrano/run-repo-script.git",
+    "directory": "."
+  },
+  "bugs": {
+    "url": "https://github.com/alan-serrano/run-repo-script/issues"
+  },
+  "homepage": "https://github.com/alan-serrano/run-repo-script"
 }

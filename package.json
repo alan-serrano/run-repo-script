@@ -15,7 +15,7 @@
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
-    "prepublishOnly": "pnpm check",
+    "prepublishOnly": "node scripts/prepublish-guard.mjs && pnpm build && pnpm pack:check",
     "pack:check": "node scripts/validate-pack.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:unit": "vitest run --dir test/unit",
@@ -24,7 +24,8 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
-    "check": "pnpm format && pnpm lint && pnpm typecheck && pnpm build && pnpm pack:check && pnpm test",
+    "check:unit": "pnpm format && pnpm lint && pnpm typecheck && pnpm build && pnpm pack:check && pnpm test:unit",
+    "check": "pnpm check:unit && pnpm test:smoke",
     "prepare": "husky"
   },
   "keywords": [

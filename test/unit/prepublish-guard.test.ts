@@ -78,3 +78,16 @@ exit 128`
   assert.equal(result.status, 1);
   assert.match(result.stderr, /cannot verify the working tree/i);
 });
+
+test('prepublish guard fails when git is not installed at all', async () => {
+  const emptyBinDir = await mkdtemp(path.join(tmpdir(), 'run-repo-no-git-'));
+  tempDirs.push(emptyBinDir);
+
+  const result = spawnSync(process.execPath, [guardScript], {
+    env: { ...process.env, PATH: emptyBinDir },
+    encoding: 'utf8'
+  });
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cannot verify the working tree/i);
+});

@@ -7,33 +7,47 @@ const packageJsonPath = fileURLToPath(
   new URL('../../package.json', import.meta.url)
 );
 
-async function readPrepublishOnly(): Promise<string> {
+async function readPublishGateSteps(): Promise<string[]> {
   const manifest = JSON.parse(await readFile(packageJsonPath, 'utf8'));
-  return manifest.scripts.prepublishOnly as string;
+  return (manifest.scripts.prepublishOnly as string)
+    .split('&&')
+    .map((step) => step.trim());
 }
 
-test('publish gate checks the artifact is ready to ship', async () => {
-  const prepublishOnly = await readPrepublishOnly();
+test('publish gate refuses a dirty tree before anything writes to it', async () => {
+  const steps = await readPublishGateSteps();
 
-  assert.match(prepublishOnly, /scripts\/prepublish-guard\.mjs/);
-  assert.match(prepublishOnly, /pnpm build/);
-  assert.match(prepublishOnly, /pnpm pack:check/);
+  assert.equal(
+    steps[0],
+    'node scripts/prepublish-guard.mjs',
+    'the working-tree guard must be the first step, so the build cannot write into a dirty tree'
+  );
 });
 
-test('publish gate runs the unit suite but not the smoke suite', async () => {
-  const prepublishOnly = await readPrepublishOnly();
+test('publish gate runs the artifact checks and the unit suite, in that order', async () => {
+  const steps = await readPublishGateSteps();
 
-  assert.match(prepublishOnly, /pnpm test:unit/);
-  assert.doesNotMatch(prepublishOnly, /pnpm test:smoke/);
+  assert.deepEqual(steps, [
+    'node scripts/prepublish-guard.mjs',
+    'pnpm build',
+    'pnpm pack:check',
+    'pnpm test:unit'
+  ]);
 });
 
-test('publish gate leaves source quality to the pull request gate', async () => {
-  const prepublishOnly = await readPrepublishOnly();
+test('publish gate leaves source quality and the smoke suite to the pull request gate', async () => {
+  const steps = await readPublishGateSteps();
 
-  for (const forbidden of ['pnpm format', 'pnpm lint', 'pnpm typecheck']) {
-    assert.doesNotMatch(
-      prepublishOnly,
-      new RegExp(forbidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  for (const forbidden of [
+    'pnpm format',
+    'pnpm lint',
+    'pnpm typecheck',
+    'pnpm test',
+    'pnpm test:smoke'
+  ]) {
+    assert.equal(
+      steps.includes(forbidden),
+      false,
       `prepublishOnly must not run ${forbidden}`
     );
   }

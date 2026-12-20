@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('git', ['status', '--porcelain'], {
-  encoding: 'utf8'
-});
+const result = spawnSync(
+  'git',
+  ['status', '--porcelain', '--untracked-files=all'],
+  { encoding: 'utf8' }
+);
 
 if (result.error || result.status !== 0) {
   process.stderr.write(

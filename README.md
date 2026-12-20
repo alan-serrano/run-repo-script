@@ -160,7 +160,7 @@ wins.
 
 1. `<name>.cjs`
 2. `<name>.json`
-3. `<name>/` — a folder, resolved through the default-entry steps above
+3. `<name>/` — a folder: `<name>/package.json#main`, then `<name>/index.js`
 4. `<name>.js`
 5. `<name>.mjs`
 6. `<name>.sh`
@@ -172,7 +172,7 @@ wins.
 
 1. `scripts/<name>.cjs`
 2. `scripts/<name>.json`
-3. `scripts/<name>/` — a folder, resolved through the default-entry steps above
+3. `scripts/<name>/` — a folder: `scripts/<name>/package.json#main`, then `scripts/<name>/index.js`
 4. `scripts/<name>.js`
 5. `scripts/<name>.mjs`
 6. `scripts/<name>.sh`

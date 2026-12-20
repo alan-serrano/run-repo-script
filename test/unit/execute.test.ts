@@ -229,6 +229,42 @@ test.skipIf(!process.features.typescript)(
   }
 );
 
+test.skipIf(!process.features.typescript)(
+  'executeInstaller probes the same Node binary that runs a TypeScript script',
+  async () => {
+    const repoRoot = await withTempRepo();
+    const scriptPath = path.join(repoRoot, 'install.ts');
+
+    await writeFile(
+      scriptPath,
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync('probe-marker.txt', 'ok');\n`
+    );
+
+    const exitCode = await executeInstaller({
+      repoRoot,
+      script: {
+        absolutePath: scriptPath,
+        relativePath: 'install.ts'
+      },
+      dangerouslySkipConfirmation: true,
+      forwardArgs: []
+    });
+
+    assert.equal(exitCode, 0);
+
+    const probeCall = spawnMock.mock.calls.find(
+      (call) => Array.isArray(call[1]) && call[1][0] === '--version'
+    );
+    const scriptCall = spawnMock.mock.calls.find(
+      (call) => Array.isArray(call[1]) && call[1].includes('./install.ts')
+    );
+
+    expect(probeCall).toBeDefined();
+    expect(scriptCall).toBeDefined();
+    assert.equal(probeCall?.[0], scriptCall?.[0]);
+  }
+);
+
 test('isRunnerAvailable detects known and unknown runtimes', async () => {
   assert.equal(await isRunnerAvailable('node'), true);
   assert.equal(await isRunnerAvailable('zx'), true);

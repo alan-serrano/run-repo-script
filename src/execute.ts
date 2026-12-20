@@ -227,14 +227,15 @@ function assertTypeScriptRunnerSupported(
 }
 
 export async function isRunnerAvailable(
-  runner: SupportedRunner
+  runner: SupportedRunner,
+  command: string = runner
 ): Promise<boolean> {
   if (runner === 'zx') {
     return resolveBundledZxCliPath() !== undefined;
   }
 
   return await new Promise<boolean>((resolve) => {
-    const child = spawn(runner, ['--version'], { stdio: 'ignore' });
+    const child = spawn(command, ['--version'], { stdio: 'ignore' });
 
     child.on('error', () => resolve(false));
     child.on('close', (code) => resolve(code === 0));
@@ -290,12 +291,9 @@ function toRunnerScriptPath(scriptRelativePath: string): string {
 
 async function runInstaller(
   runner: SupportedRunner,
+  runnerCommand: { command: string; preArgs: string[] },
   options: ExecuteOptions
 ): Promise<number> {
-  const runnerCommand = resolveRunnerCommand(
-    runner,
-    options.script.relativePath
-  );
   const args = [
     ...runnerCommand.preArgs,
     toRunnerScriptPath(options.script.relativePath),
@@ -344,7 +342,12 @@ export async function executeInstaller(
     options.runnerOverride
   );
 
-  const available = await isRunnerAvailable(runner);
+  const runnerCommand = resolveRunnerCommand(
+    runner,
+    options.script.relativePath
+  );
+
+  const available = await isRunnerAvailable(runner, runnerCommand.command);
   if (!available) {
     throw new Error(unavailableRunnerMessage(runner));
   }
@@ -361,5 +364,5 @@ export async function executeInstaller(
     }
   }
 
-  return await runInstaller(runner, options);
+  return await runInstaller(runner, runnerCommand, options);
 }

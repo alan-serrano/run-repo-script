@@ -55,7 +55,7 @@ npx run-repo-script                       # local mode
 ```bash
 npx run-repo-script owner/repo install arg1 arg2
 npx run-repo-script owner/repo integration
-npx run-repo-script deploy --prod        # local: deploy.{js,mjs,sh} + --prod
+npx run-repo-script deploy --prod        # local: deploy.{js,mjs,cjs,sh} + --prod
 ```
 
 ### Pinned ref
@@ -107,27 +107,31 @@ wins.
 
 **In the repo root:**
 
-1. `node <repo-dir>` — Reads `package.json#main` if present and
-   resolves it. Falls back to `index.js` if there's no `package.json`,
-   no `main` field, the JSON is malformed, or `main` points to a
-   missing file. **This is a hand-rolled subset of `node .`** —
-   `bin`, `exports`, and conditional exports are not honored.
+1. `package.json#main` — read and resolved when present. Falls back to
+   `index.js` if there's no `package.json`, no `main` field, the JSON is
+   malformed, or `main` points to a missing file. **This is a
+   hand-rolled subset of `node .`** — `bin`, `exports`, and conditional
+   exports are not honored.
 2. `index.js`
-3. `index.mjs`
-4. `main.js`
+3. `main.js`
+4. `index.mjs`
 5. `main.mjs`
 6. `index.sh`
 7. `main.sh`
+8. `index.cjs`
+9. `main.cjs`
 
-**If nothing matched in root, the same 7 steps run in `scripts/`:**
+**If nothing matched in root, the same 9 steps run in `scripts/`:**
 
-1. `node scripts/`
+1. `scripts/package.json#main`
 2. `scripts/index.js`
-3. `scripts/index.mjs`
-4. `scripts/main.js`
+3. `scripts/main.js`
+4. `scripts/index.mjs`
 5. `scripts/main.mjs`
 6. `scripts/index.sh`
 7. `scripts/main.sh`
+8. `scripts/index.cjs`
+9. `scripts/main.cjs`
 
 **If still nothing matched**, `run-repo-script` exits with an error
 listing every path it tried.
@@ -140,19 +144,23 @@ wins.
 
 **In the repo root:**
 
-1. `node <name>` — Node's package.json resolver. Works whether `<name>`
-   is a folder (recurses via `main` / `bin` / `exports` / `index.js`) or
-   a file Node can resolve by extension (`.js`, `.mjs`, `.cjs`, `.json`).
-2. `<name>.js`
-3. `<name>.mjs`
-4. `<name>.sh`
+1. `<name>.cjs`
+2. `<name>.json`
+3. `<name>/` — a folder, resolved through the default-entry steps above
+4. `<name>.js`
+5. `<name>.mjs`
+6. `<name>.sh`
 
-**If nothing matched in root, the same 4 steps run in `scripts/`:**
+**If nothing matched in root, the same 6 steps run in `scripts/`:**
 
-1. `node scripts/<name>`
-2. `scripts/<name>.js`
-3. `scripts/<name>.mjs`
-4. `scripts/<name>.sh`
+1. `scripts/<name>.cjs`
+2. `scripts/<name>.json`
+3. `scripts/<name>/` — a folder, resolved through the default-entry steps above
+4. `scripts/<name>.js`
+5. `scripts/<name>.mjs`
+6. `scripts/<name>.sh`
+
+A `<name>.json` match has no default runner — pass `--runner` for it.
 
 **If still nothing matched**, `run-repo-script` exits with an error.
 
@@ -179,14 +187,14 @@ verifies it stays inside that root.
 
 The file extension is the lookup key. The shebang is the runner.
 
-| Shebang                    | Runner |
-| -------------------------- | ------ |
-| `#!/usr/bin/env zx`        | `zx`   |
-| `#!/usr/bin/env node`      | `node` |
-| `#!/usr/bin/env bash`      | `bash` |
-| `#!/usr/bin/env sh`        | `sh`   |
-| (no shebang, `.js`/`.mjs`) | `node` |
-| (no shebang, `.sh`)        | `bash` |
+| Shebang                           | Runner |
+| --------------------------------- | ------ |
+| `#!/usr/bin/env zx`               | `zx`   |
+| `#!/usr/bin/env node`             | `node` |
+| `#!/usr/bin/env bash`             | `bash` |
+| `#!/usr/bin/env sh`               | `sh`   |
+| (no shebang, `.js`/`.mjs`/`.cjs`) | `node` |
+| (no shebang, `.sh`)               | `bash` |
 
 Shebang is read from the first line of the file. No shebang → safe
 default (node for JS, bash for shell). `--runner` flag overrides the

@@ -113,6 +113,15 @@ test('resolveRunner falls back by extension', async () => {
   assert.equal(moduleRunner, 'node');
 });
 
+test('resolveRunner falls back to node for a .cjs script', async () => {
+  const repoRoot = await withTempRepo();
+  const scriptPath = path.join(repoRoot, 'install.cjs');
+  await writeFile(scriptPath, 'module.exports = {}\n');
+
+  const runner = await resolveRunner(scriptPath, 'install.cjs');
+  assert.equal(runner, 'node');
+});
+
 test('isRunnerAvailable detects known and unknown runtimes', async () => {
   assert.equal(await isRunnerAvailable('node'), true);
   assert.equal(await isRunnerAvailable('zx'), true);
